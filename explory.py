@@ -82,10 +82,10 @@ def est_prefixe_valide(candidat: str) -> bool:
     except json.JSONDecodeError:
         return False
 
-print(est_prefixe_valide('{"a": 5'))       # devrait être ?
-print(est_prefixe_valide('{"a": "hell'))   # devrait être ?
-print(est_prefixe_valide('{"a": 5}'))      # devrait être ?
-print(est_prefixe_valide('hello'))         # devrait être ?
+print(est_prefixe_valide('{"a": 5'))
+print(est_prefixe_valide('{"a": "hell'))
+print(est_prefixe_valide('{"a": 5}'))
+print(est_prefixe_valide('hello'))
 
 #test
 texte_genere = '{"a": '
