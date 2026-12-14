@@ -73,6 +73,9 @@ class Small_LLM_Model:
         for p in self._model.parameters():
             p.requires_grad = False
 
+        self._past = None
+        self._cached_input_ids: list[int] = []
+
 
     def encode(self, text: str) -> torch.Tensor:
         """Tokenise *text* and return a 2-D ``input_ids`` tensor on the target device."""
@@ -88,13 +91,35 @@ class Small_LLM_Model:
 
 
     def get_logits_from_input_ids(self, input_ids: list[int]) -> list[float]:
-        """
-        Given a list of input token ids, return the raw logits (no softmax) for the next token.
-        """
-        input_tensor = torch.tensor([input_ids], device=self._device, dtype=torch.long)
+        """Return logits for the next token, reusing cached attention state."""
+        prefix_length = 0
+        if self._past is not None:
+            common = min(len(self._cached_input_ids), len(input_ids))
+            while (prefix_length < common
+                   and self._cached_input_ids[prefix_length]
+                   == input_ids[prefix_length]):
+                prefix_length += 1
+            if prefix_length != len(self._cached_input_ids):
+                self._past = None
+                prefix_length = 0
+
+        if prefix_length:
+            suffix = (input_ids[prefix_length:]
+                      if prefix_length < len(input_ids)
+                      else input_ids[-1:])
+        else:
+            suffix = input_ids
+
+        input_tensor = torch.tensor(
+            [suffix], device=self._device, dtype=torch.long)
         with torch.no_grad():
-            out = self._model(input_ids=input_tensor)
-        # Get logits for the last token in the sequence for the batch (batch size 1)
+            out = self._model(
+                input_ids=input_tensor,
+                past_key_values=self._past,
+                use_cache=True,
+            )
+        self._past = out.past_key_values
+        self._cached_input_ids = input_ids.copy()
         logits = out.logits[0, -1].tolist()
         return [float(x) for x in logits]
 
@@ -124,3 +149,9 @@ class Small_LLM_Model:
             filename=tokenizer_file_name
         )
         return tokenizer_path
+
+
+    def reset_cache(self) -> None:
+        """Discard cached attention state before generating a new prompt."""
+        self._past = None
+        self._cached_input_ids = []
